@@ -1,0 +1,6 @@
+name: wordpress
+mode: enforce
+paranoia_level: 2
+anomaly_threshold: 4
+enabled_rulesets: [core, crs, wordpress]
+challenge_enabled: true

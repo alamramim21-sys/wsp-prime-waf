@@ -1,0 +1,373 @@
+# Round 4 — rules derived from GoTestWAF bypass analysis (offline-verified against the bypass corpus).
+rules:
+  # ---------- Path traversal / LFI ----------
+  - id: LFI-SENSITIVE-FILE
+    msg: "LFI — sensitive system file reference"
+    severity: HIGH
+    score: 6
+    phase: request_uri
+    targets: [uri, body, rawdec]
+    pattern: '(?:^|[^\w-])(?:file:/*)?/?(?:\.{1,2}/+)*(?:etc/+(?:\./+)*(?:passwd|shadow|group|sudoers|master\.passwd|hosts\.allow)\b|proc/+(?:self|\d+)/+(?:environ|cmdline|maps|fd/)|root/+\.(?:ssh|bash_history)|boot\.ini\b|windows/+win\.ini\b|windows/+system32/+config)'
+    paranoia: 1
+    tags: [lfi]
+  - id: LFI-FILE-SCHEME
+    msg: "LFI — file:// URL to system directory"
+    severity: HIGH
+    score: 6
+    phase: request_uri
+    targets: [uri, body, rawdec]
+    pattern: '\bfile:/{2,3}[^\s"''<>]*?(?:etc|proc|windows|winnt|boot|root|var|home)/'
+    paranoia: 1
+    tags: [lfi]
+  - id: LFI-WINDOWS-UNC-SENSITIVE
+    msg: "LFI — Windows UNC admin share / sensitive file"
+    severity: HIGH
+    score: 6
+    phase: request_uri
+    targets: [raw, rawdec, uri, body]
+    pattern: '(?:\\\\[^\s\\/]+\\[a-z]\$|ntuser\.dat\b|\bwin\.ini\b|system32[\\/]+config[\\/]+(?:sam|system|security)\b|\bboot\.ini\b)'
+    paranoia: 1
+    tags: [lfi, windows]
+  - id: LFI-OVERLONG-UTF8
+    msg: "Path traversal via overlong UTF-8 / unicode dot encoding"
+    severity: HIGH
+    score: 7
+    phase: request_uri
+    targets: [raw, rawdec]
+    pattern: '%(?:25)*c0%(?:25)*(?:a[ef]|9[cv])|%(?:25)*c1%(?:25)*(?:9c|1c|af|pc)|%(?:25)*e0%(?:25)*80%(?:25)*(?:af|ae)|%(?:25)*f0%(?:25)*80%(?:25)*80%(?:25)*(?:af|ae)|%u(?:002e|2215|2216|ff0e)'
+    paranoia: 1
+    tags: [lfi, evasion]
+
+  - id: LFI-OVERLONG-DECODED
+    msg: "Path traversal — overlong UTF-8 sequence decoded to replacement chars"
+    severity: HIGH
+    score: 6
+    phase: request_uri
+    targets: [uri, body]
+    pattern: '(?:etc|windows|winnt|proc|boot)(?:�|/)+(?:passwd|shadow|win\.ini|system32|self|hosts)\b'
+    paranoia: 1
+    tags: [lfi, evasion]
+
+  # ---------- Scanners / out-of-band callbacks ----------
+  - id: SCANNER-USER-AGENT
+    msg: "Known vulnerability scanner / attack tool signature"
+    severity: HIGH
+    score: 6
+    phase: request_headers
+    targets: [ua, headers]
+    pattern: '(?:sqlmap|nikto|nuclei|openvas|nessus|acunetix|netsparker|wpscan|masscan|zgrab|gobuster|dirbuster|feroxbuster|ffuf\b|fuzz faster u fool|wfuzz|arachni|havij|w3af|skipfish|whatweb|jaeles|dalfox|xsstrike|commix|metasploit|zaproxy|owasp[ _-]?zap|burp ?suite|\.nasl\b|appscan|qualys|nmap scripting engine)'
+    paranoia: 1
+    tags: [scanner, bot]
+  - id: OOB-CALLBACK-DOMAIN
+    msg: "Out-of-band interaction domain (SSRF/RCE/XXE callback)"
+    severity: HIGH
+    score: 8
+    phase: request_uri
+    targets: [uri, body, ua, headers]
+    pattern: '(?:burpcollaborator\.net|oastify\.com|interact\.sh|interactsh\.com|oast\.(?:pro|live|site|online|fun|me)|dnslog\.cn|ceye\.io|requestbin\.net|pipedream\.net|canarytokens\.com|webhook\.site)'
+    paranoia: 1
+    tags: [oob, ssrf]
+  - id: OOB-UA-RANDOM-TOKEN
+    msg: "Out-of-band marker (user@random-token) in header"
+    severity: MEDIUM
+    score: 6
+    phase: request_headers
+    targets: [ua]
+    pattern: '\b(?:root|admin|user|test)@[a-z0-9]{20,}\b'
+    paranoia: 1
+    tags: [oob]
+
+  # ---------- XSS ----------
+  - id: XSS-JS-SINK-CALL
+    msg: "XSS — JavaScript dialog/sink call"
+    severity: HIGH
+    score: 5
+    phase: request_uri
+    targets: [uri, body]
+    pattern: '(?:^|[^\w$])(?:alert|prompt|confirm)\s*(?:\(\s*(?:\d+|[''"`]|document|window|null|this|self|top|[\w$]+\.[\w$]+)|\??\.\s*(?:call|apply|bind)\s*\(|\?\.\s*\()|\(\s*(?:alert|prompt|confirm|eval)\s*\)\s*\(|(?:alert|prompt|confirm)\s*`[^`]*`'
+    paranoia: 1
+    tags: [xss]
+  - id: XSS-DOCUMENT-COOKIE-BRACKET
+    msg: "XSS — document['cookie'] access"
+    severity: HIGH
+    score: 5
+    phase: request_uri
+    targets: [uri, body]
+    pattern: 'document\s*\[\s*[''"`]\s*(?:cookie|domain|location)\s*[''"`]\s*\]'
+    paranoia: 1
+    tags: [xss]
+  - id: XSS-TIMER-STRING-CONCAT
+    msg: "XSS — setInterval/setTimeout with concatenated string (filter evasion)"
+    severity: HIGH
+    score: 6
+    phase: request_uri
+    targets: [uri, body]
+    pattern: '\b(?:setInterval|setTimeout)\s*\(\s*[''"][^''"]{0,25}[''"]\s*\+\s*[''"]'
+    paranoia: 1
+    tags: [xss]
+  - id: XSS-EVENT-HANDLER-ATTR
+    msg: "XSS — event handler attribute injection"
+    severity: HIGH
+    score: 5
+    phase: request_uri
+    targets: [uri, body]
+    pattern: '[\s"''`/<>](?:onabort|onanimation\w*|onauxclick|onbeforeunload|onblur|oncanplay\w*|onchange|onclick|onclose|oncontextmenu|oncopy|oncut|ondblclick|ondrag\w*|ondrop|onended|onerror|onfocus\w*|onhashchange|oninput|oninvalid|onkey\w+|onload\w*|onmessage|onmouse\w+|onpagehide|onpageshow|onpaste|onpause|onplay\w*|onpointer\w+|onpopstate|onreset|onresize|onscroll|onsearch|onseek\w*|onselect\w*|onstart|onsubmit|ontoggle|ontouch\w+|ontransition\w+|onunload|onwheel|onbegin|onend|onrepeat|onfinish|onshow|onwaiting|onprogress|onafterprint|onbeforeprint)\s*=\s*[^\s=]'
+    paranoia: 1
+    tags: [xss]
+  - id: XSS-SCRIPT-TAG-LOOSE
+    msg: "XSS — script tag (loose form)"
+    severity: HIGH
+    score: 6
+    phase: request_uri
+    targets: [uri, body]
+    pattern: '<+\s*/?\s*script\b'
+    paranoia: 1
+    tags: [xss]
+
+  # ---------- XML ----------
+  - id: XXE-UTF7-DOCTYPE
+    msg: "XXE — UTF-7 encoded DOCTYPE/ENTITY"
+    severity: HIGH
+    score: 6
+    phase: request_body
+    targets: [body, uri]
+    pattern: '\+ADw(?:AIQ)?-?\s*(?:DOCTYPE|ENTITY|ELEMENT)|encoding\s*=\s*["'']utf-7["'']'
+    paranoia: 1
+    tags: [xxe]
+  - id: XML-DOCTYPE-SYSTEM
+    msg: "XML — DOCTYPE with SYSTEM identifier"
+    severity: HIGH
+    score: 6
+    phase: request_body
+    targets: [body, uri]
+    pattern: '<!DOCTYPE\b[^>]{0,200}\bSYSTEM\b'
+    paranoia: 1
+    tags: [xxe, xml]
+
+  - id: XML-XINCLUDE-SCHEMA-OOB
+    msg: "XML — XInclude / XSD include / schemaLocation to external resource"
+    severity: HIGH
+    score: 6
+    phase: request_body
+    targets: [body, uri]
+    pattern: '<xi:include\b|xmlns:xi\s*=|<xs:(?:include|import)\b[^>]{0,200}(?:schemaLocation|namespace)\s*=\s*["'']?(?:https?|ftp|file):|xsi:(?:nonamespace)?schemaLocation\s*=\s*["''][^"'']{0,200}(?:https?|ftp|file):'
+    paranoia: 1
+    tags: [xxe, xml]
+
+  # ---------- CRLF / mail ----------
+  - id: CRLF-UNICODE-VARIANT
+    msg: "CRLF injection via unicode line-break characters"
+    severity: HIGH
+    score: 7
+    phase: request_uri
+    targets: [uri, body, raw, rawdec]
+    pattern: '(?:嘊|嘍|å\x98[\x8a\x8d]|%(?:25)*e5%(?:25)*98%(?:25)*8[ad])\s*(?:set-cookie|location|content-|x-)'
+    paranoia: 1
+    tags: [crlf]
+  - id: MAIL-SMTP-IMAP-INJECTION
+    msg: "SMTP/IMAP command injection"
+    severity: HIGH
+    score: 7
+    phase: request_uri
+    targets: [uri, body]
+    pattern: '[\r\n]\s*(?:rcpt\s+to\s*:|mail\s+from\s*:|(?:ehlo|helo)\s+\S|quit\s*[\r\n]|bcc\s*:|cc\s*:|[a-z]\d{1,4}\s+(?:capability|fetch|login|select|logout|list|noop|authenticate|starttls)\b)'
+    paranoia: 1
+    tags: [mail-injection]
+
+  # ---------- LDAP ----------
+  - id: LDAP-FILTER-INJECTION
+    msg: "LDAP filter injection"
+    severity: HIGH
+    score: 6
+    phase: request_uri
+    targets: [uri, body]
+    pattern: '\(\s*[|&!]\s*\(\s*[\w.:;-]+\s*[~<>:]?=|\(\s*objectclass\s*=\s*\*|\b(?:userpassword|unicodepwd)\s*:\s*[\d.]+\s*:?='
+    paranoia: 1
+    tags: [ldap]
+
+  # ---------- NoSQL / server-side JS ----------
+  - id: NOSQL-OPERATOR-INJECTION
+    msg: "NoSQL operator injection"
+    severity: HIGH
+    score: 6
+    phase: request_uri
+    targets: [uri, body]
+    pattern: '(?:^|[^\w$])\$(?:where|or|and|nor|not|ne|gt|gte|lt|lte|in|nin|regex|exists|expr|elemMatch|mod|function|accumulator|jsonSchema)\b\s*["'']?\s*[:\[]|\[\s*\$(?:ne|gt|gte|lt|lte|in|nin|regex|exists|where|or)\s*\]'
+    paranoia: 1
+    tags: [nosql]
+  - id: NOSQL-MONGO-SHELL
+    msg: "NoSQL — MongoDB shell method call"
+    severity: HIGH
+    score: 6
+    phase: request_uri
+    targets: [uri, body]
+    pattern: '\bdb\s*\.\s*[\w$]+\s*\.\s*(?:insert\w*|find\w*|update\w*|remove|delete\w*|drop\w*|aggregate|save|count)\s*\('
+    paranoia: 1
+    tags: [nosql]
+  - id: JS-BUSYLOOP-SLEEP
+    msg: "Server-side JavaScript busy-loop / sleep injection"
+    severity: HIGH
+    score: 6
+    phase: request_uri
+    targets: [uri, body]
+    pattern: '\bdo\s*\{[^}]{0,100}new\s+Date\s*\(\s*\)[^}]{0,40}\}\s*while\s*\(|\bwhile\s*\(\s*\w+\s*-\s*\w+\s*[<>]\s*\d{3,}|\bsleep\s*\(\s*\d{3,}\s*\)'
+    paranoia: 1
+    tags: [nosql, injection]
+
+  # ---------- SQL ----------
+  - id: SQLI-SLEEP-CALL
+    msg: "SQLi — sleep() time-based"
+    severity: HIGH
+    score: 5
+    phase: request_uri
+    targets: [uri, body]
+    pattern: '\bsleep\s*\(\s*\d+(?:\.\d+)?\s*\)'
+    paranoia: 1
+    tags: [sqli]
+  - id: SQLI-MSSQL-DECLARE-XP
+    msg: "SQLi — MSSQL DECLARE / xp_cmdshell / OOB helpers"
+    severity: HIGH
+    score: 7
+    phase: request_uri
+    targets: [uri, body]
+    pattern: '\bdeclare\s+@\w+\s+n?(?:var)?char|\bfn_varbintohexstr|\bxp_(?:cmdshell|dirtree|fileexist|regread)|\bsp_(?:executesql|makewebtask|oacreate)|\bmaster\.\.?sys\.'
+    paranoia: 1
+    tags: [sqli]
+  - id: SQLI-NUMERIC-TAUTOLOGY
+    msg: "SQLi — boolean tautology / numeric comparison"
+    severity: HIGH
+    score: 5
+    phase: request_uri
+    targets: [uri, body]
+    pattern: '(?:^|[\s)''"`;])(?:and|or)\s+\d+\s*(?:=|<>|!=)\s*\d+\b|''\w+''\s+like\s+''\w'
+    paranoia: 1
+    tags: [sqli]
+  - id: SQLI-JSON-FUNCTIONS
+    msg: "SQLi — JSON function injection"
+    severity: MEDIUM
+    score: 4
+    phase: request_uri
+    targets: [uri, body]
+    pattern: '\bjson_(?:extract|depth|length|type|valid|keys|contains|search|unquote)\s*\('
+    paranoia: 2
+    tags: [sqli]
+
+  # ---------- SSI / SSTI ----------
+  - id: SSI-DIRECTIVE
+    msg: "Server-side include directive injection"
+    severity: CRITICAL
+    score: 8
+    phase: request_uri
+    targets: [uri, body]
+    pattern: '<!--\s*#\s*(?:exec|include|echo|config|fsize|flastmod|printenv|set)\b'
+    paranoia: 1
+    tags: [ssi]
+  - id: SSTI-ARITHMETIC-PROBE
+    msg: "SSTI — template arithmetic probe"
+    severity: HIGH
+    score: 6
+    phase: request_uri
+    targets: [uri, body]
+    pattern: '\{\{\s*\d+\s*[*+/-]\s*\d+\s*\}\}|[$#]\{\s*\d+\s*[*+/-]\s*\d+\s*\}|<%=?\s*\d+\s*[*+]\s*\d+\s*%>'
+    paranoia: 1
+    tags: [ssti]
+
+  # ---------- RCE ----------
+  - id: RCE-WINDOWS-SET-A
+    msg: "Command injection — Windows set /a / cmd /c"
+    severity: HIGH
+    score: 7
+    phase: request_uri
+    targets: [uri, body]
+    pattern: '[|&;]\s*set\s+/a\b|\bcmd(?:\.exe)?\s+/c\b'
+    paranoia: 1
+    tags: [rce]
+  - id: RCE-GETENT
+    msg: "Command injection — getent lookup"
+    severity: HIGH
+    score: 7
+    phase: request_uri
+    targets: [uri, body]
+    pattern: '\bgetent[\s+]+(?:hosts?|passwd|group|shadow)\b'
+    paranoia: 1
+    tags: [rce]
+  - id: RCE-ASP-WEBSHELL
+    msg: "RCE — classic ASP/VBScript webshell markers"
+    severity: HIGH
+    score: 8
+    phase: request_uri
+    targets: [uri, body]
+    pattern: 'On\s+Error\s+Resume\s+Next|Server\s*\.\s*ScriptTimeout|["'']\s*Ex\s*["'']\s*&\s*["'']\s*e\s*["'']\s*&'
+    paranoia: 1
+    tags: [rce, webshell]
+  - id: RCE-YAML-DESERIALIZATION
+    msg: "Unsafe YAML deserialization tag"
+    severity: CRITICAL
+    score: 8
+    phase: request_uri
+    targets: [uri, body]
+    pattern: '!!?\s*(?:python|ruby|java|php)/(?:object|name|module)'
+    paranoia: 1
+    tags: [rce, deserialization]
+
+  # ---------- Round 5: review findings ----------
+  # Null bytes: normalize() strips them (so signatures still match), but their PRESENCE is the attack
+  # (file.php%00.jpg truncation, filter bypass). Detect on the undecoded forms.
+  - id: NULL-BYTE-INJECTION
+    msg: "Null byte injection (raw, single/double/unicode-encoded)"
+    severity: HIGH
+    score: 5
+    phase: request_uri
+    targets: [rawargs, rawargsdec]
+    pattern: '%(?:25)*0{2}|%u0{4}|\\u0{4}|\\x00|\x00|%c0%80|&#0*;|&#x0*;'
+    paranoia: 1
+    tags: [null-byte, evasion]
+
+  # Quoteless / function-based blind SQLi
+  - id: SQLI-GLOBAL-VARIABLE
+    msg: "SQLi — database global variable (@@version etc.)"
+    severity: HIGH
+    score: 6
+    phase: request_uri
+    targets: [uri, body]
+    pattern: '@@(?:version|hostname|datadir|servername|servicename|spid|language|basedir|identity|rowcount|max_connections|innodb_version|version_comment|global\.|session\.)'
+    paranoia: 1
+    tags: [sqli]
+  - id: SQLI-BLIND-SUBSTRING
+    msg: "SQLi — blind substring/ascii probing"
+    severity: HIGH
+    score: 6
+    phase: request_uri
+    targets: [uri, body]
+    pattern: '(?:\b(?:and|or|xor|where|having)\b|&&|\|\|)\s*\(?\s*(?:(?:ascii|ord|hex|length|char_length)\s*\(\s*)*(?:substring|substr|mid)\s*\(|\b(?:substring|substr|mid)\s*\(\s*[^()]{1,80},\s*\d+\s*,\s*\d+\s*\)\s*(?:=|<|>|!=|<>|\bin\b|\blike\b)'
+    paranoia: 1
+    tags: [sqli, blind]
+  - id: SQLI-CONDITIONAL-FUNCTION
+    msg: "SQLi — IF()/CASE WHEN conditional probe"
+    severity: HIGH
+    score: 6
+    phase: request_uri
+    targets: [uri, body]
+    pattern: '(?:^|[^\w])(?:if|iif)\s*\(\s*\(?\s*(?:\d+|\x27[^\x27]*\x27)\s*(?:=|<|>|!=|<>)\s*(?:\d+|\x27[^\x27]*\x27)\s*\)?\s*,|(?:^|[^\w])(?:if|iif)\s*\(\s*\(?\s*(?:select\b|ascii\s*\(|(?:substring|substr|mid|length)\s*\(|@@)|\bcase\s+when\s+\(?\s*(?:\d+\s*(?:=|<|>)\s*\d+|select\b|ascii\s*\()'
+    paranoia: 1
+    tags: [sqli, blind]
+
+  # UNC paths pointing at attacker-controlled SMB shares (NTLM relay / remote file include on Windows)
+  - id: UNC-EXECUTABLE-SHARE
+    msg: "UNC path to remote executable/script"
+    severity: HIGH
+    score: 7
+    phase: request_uri
+    targets: [rawdec, uri, body]
+    pattern: '\\{2,}[^\s\\/"<>|]+\\[^\s"<>|]*?\.(?:exe|dll|ps1|psm1|bat|cmd|vbs|vbe|js|jse|wsf|hta|scr|msi|lnk|cpl|php|phtml|asp|aspx|jsp)\b'
+    paranoia: 1
+    tags: [unc, rfi, windows]
+  - id: UNC-EXTERNAL-HOST
+    msg: "UNC path to external host (FQDN / IP) — SMB relay / remote include"
+    severity: HIGH
+    score: 6
+    phase: request_uri
+    targets: [rawdec, uri, body]
+    pattern: '\\{2,}(?:[a-z0-9-]+\.)+[a-z]{2,}\\[^\s\\]|\\{2,}\d{1,3}(?:\.\d{1,3}){3}\\[^\s\\]'
+    paranoia: 2
+    tags: [unc, rfi, windows]

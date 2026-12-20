@@ -1,0 +1,172 @@
+rules:
+  - id: SQLI-UNION-SELECT
+    msg: "SQL Injection — UNION SELECT"
+    severity: HIGH
+    score: 5
+    phase: request_uri
+    targets: [uri, body, headers]
+    pattern: '\bunion\s+(all\s+)?select\b'
+    paranoia: 1
+    tags: [sqli, owasp-a03]
+
+  - id: SQLI-SLEEP
+    msg: "SQL Injection — time-based"
+    severity: HIGH
+    score: 5
+    phase: request_uri
+    targets: [uri, body]
+    pattern: '\b(?:sleep|benchmark|pg_sleep|waitfor\s+delay)\s*\('
+    paranoia: 1
+    tags: [sqli]
+
+  - id: SQLI-OR-TRUE
+    msg: "SQL Injection — tautology"
+    severity: MEDIUM
+    score: 3
+    phase: request_uri
+    targets: [uri, body]
+    pattern: "(?:'|\"|\\b)or\\b\\s+(?:'|\"|\\d)\\s*=\\s*(?:'|\"|\\d)"
+    paranoia: 2
+    tags: [sqli]
+
+  - id: SQLI-COMMENT
+    msg: "SQL Injection — comment"
+    severity: MEDIUM
+    score: 2
+    phase: request_uri
+    targets: [uri, body]
+    pattern: '(?:--\s|#/\*|;--)'
+    paranoia: 2
+    tags: [sqli]
+
+  - id: SQLI-INFORMATION-SCHEMA
+    msg: "SQL Injection — information_schema"
+    severity: HIGH
+    score: 5
+    phase: request_uri
+    targets: [uri, body]
+    pattern: '\binformation_schema\b'
+    paranoia: 1
+    tags: [sqli]
+
+  - id: SQLI-STACKED
+    msg: "SQL Injection — stacked query"
+    severity: HIGH
+    score: 4
+    phase: request_uri
+    targets: [uri, body]
+    pattern: ';\s*(?:select|insert|update|delete|drop|create|alter|truncate)\b'
+    paranoia: 2
+    tags: [sqli]
+
+  # --- Advanced / obfuscation ---
+  - id: SQLI-HEX-ENCODED
+    msg: "SQL Injection — hex-encoded payload"
+    severity: HIGH
+    score: 5
+    phase: request_uri
+    targets: [uri, body]
+    pattern: '0x[0-9a-fA-F]{8,}'
+    paranoia: 2
+    tags: [sqli, obfuscation]
+
+  - id: SQLI-CHAR-CONCAT
+    msg: "SQL Injection — CHAR/CONCAT obfuscation"
+    severity: HIGH
+    score: 4
+    phase: request_uri
+    targets: [uri, body]
+    pattern: '\b(?:char|chr|concat|concat_ws)\s*\('
+    paranoia: 2
+    tags: [sqli, obfuscation]
+
+  - id: SQLI-INLINE-COMMENT
+    msg: "SQL Injection — MySQL inline comment bypass"
+    severity: HIGH
+    score: 4
+    phase: request_uri
+    targets: [uri, body]
+    pattern: '/\*!?\d*\s*(?:union|select|or|and|sleep|benchmark)'
+    paranoia: 2
+    tags: [sqli, obfuscation]
+
+  - id: SQLI-BOOLEAN-BLIND
+    msg: "SQL Injection — boolean blind markers"
+    severity: HIGH
+    score: 4
+    phase: request_uri
+    targets: [uri, body]
+    pattern: "(?:'\\s*(?:and|or)\\s+'[^']{0,20}'\\s*=)|(?:'\\s*(?:and|or)\\s+(?:'|\\d)\\s*[=<>])|(?:\\b\\d+\\s*(?:and|or)\\s+\\d+\\s*(?:=|!=|<>|<=>))|(?:(?:^|[=&'\"(])\\d+\\s+(?:and|or)\\s+\\d+\\s*[<>]\\s*\\d+)"
+    paranoia: 3
+    tags: [sqli]
+
+  - id: SQLI-DROP-TABLE
+    msg: "SQL Injection — destructive statement"
+    severity: CRITICAL
+    score: 10
+    phase: request_uri
+    targets: [uri, body]
+    pattern: '\b(?:drop|truncate)\s+(?:table|database|schema)\b'
+    paranoia: 1
+    tags: [sqli]
+
+  - id: SQLI-NOSQL-OPERATORS
+    msg: "NoSQL Injection — MongoDB operators"
+    severity: HIGH
+    score: 6
+    phase: request_body
+    targets: [body]
+    pattern: '["'']\$(?:gt|gte|lt|lte|ne|eq|in|nin|or|and|not|regex|where|exists|type|mod|size|all|elemMatch)\b'
+    paranoia: 1
+    tags: [sqli, nosql]
+
+  - id: SQLI-NOSQL-JSON
+    msg: "NoSQL Injection — JSON operator object"
+    severity: HIGH
+    score: 5
+    phase: request_body
+    targets: [body]
+    expression: 'body contains "$gt" or body contains "$ne" or body contains "$where" or body contains "$regex"'
+    paranoia: 1
+    tags: [sqli, nosql]
+
+  # --- Hardening patch: gaps found by offline attack corpus ---
+  - id: SQLI-QUOTE-COMMENT-TERMINATOR
+    msg: "SQL Injection — quote followed by comment terminator"
+    severity: HIGH
+    score: 5
+    phase: request_uri
+    targets: [uri, body, headers]
+    pattern: '[''"`]\s*(?:--(?:\s|$|-)|#|/\*|;\s*--)'
+    paranoia: 1
+    tags: [sqli, owasp-a03]
+
+  - id: SQLI-HEX-COMPARISON
+    msg: "SQL Injection — hex literal tautology / comparison"
+    severity: HIGH
+    score: 5
+    phase: request_uri
+    targets: [uri, body, headers]
+    pattern: '\b0x[0-9a-f]+\s*(?:=|<>|!=|<|>|\blike\b)\s*0x[0-9a-f]+'
+    paranoia: 1
+    tags: [sqli, obfuscation]
+
+  - id: SQLI-QUOTE-BOOLEAN-ANYWHERE
+    msg: "SQL Injection — quote-anchored boolean tautology (incl. headers/cookies)"
+    severity: HIGH
+    score: 5
+    phase: request_uri
+    targets: [uri, body, headers]
+    pattern: '[''"]\s*(?:or|and|\|\||&&)\s*[''"]?[\w.]*[''"]?\s*(?:=|<>|!=|\blike\b)\s*[''"]?[\w.]'
+    paranoia: 1
+    tags: [sqli, owasp-a03]
+
+  - id: SQLI-NOSQL-QUERYSTRING-OPERATOR
+    msg: "NoSQL Injection — operator in query-string / form key"
+    severity: HIGH
+    score: 6
+    phase: request_uri
+    targets: [uri, body]
+    pattern: '\[\s*\$(?:gt|gte|lt|lte|ne|eq|in|nin|or|and|not|nor|regex|where|exists|type|mod|size|all|elemmatch|expr)\s*\]'
+    paranoia: 1
+    tags: [sqli, nosql]

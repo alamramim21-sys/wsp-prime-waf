@@ -1,0 +1,127 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8"/>
+<title>WSP Control Plane</title>
+<style>
+body{margin:0;font-family:system-ui;background:#0b1220;color:#e2e8f0}
+header{padding:1rem 1.5rem;background:#111827;border-bottom:1px solid #1f2937;display:flex;gap:1rem;align-items:center}
+main{max-width:960px;margin:0 auto;padding:1.5rem}
+.card{background:#151d2e;border:1px solid #243049;border-radius:10px;padding:1rem;margin-bottom:1rem}
+input,select,button{padding:.5rem .7rem;border-radius:6px;border:1px solid #334155;background:#0f172a;color:#e2e8f0}
+button{background:#1d4ed8;border:none;cursor:pointer}
+label{display:block;font-size:.8rem;color:#94a3b8;margin:.4rem 0}
+.row{display:flex;gap:.5rem;flex-wrap:wrap}
+table{width:100%;border-collapse:collapse;font-size:.85rem}td,th{padding:.4rem;border-bottom:1px solid #1f2937;text-align:left}
+</style>
+</head>
+<body>
+<header><strong>WSP Control Plane</strong><span id="who" style="color:#93c5fd;font-size:.85rem"></span></header>
+<main>
+<div class="card" id="auth">
+  <h3>Login / Signup</h3>
+  <label>Email</label><input id="email" type="email" style="width:100%"/>
+  <label>Password</label><input id="password" type="password" style="width:100%"/>
+  <label>Org name (signup)</label><input id="org" style="width:100%"/>
+  <div class="row" style="margin-top:.8rem">
+    <button type="button" id="btnLogin">Login</button>
+    <button type="button" id="btnSignup">Signup</button>
+  </div>
+  <p id="authMsg"></p>
+</div>
+<div class="card" id="panel" style="display:none">
+  <h3>Domains</h3>
+  <div class="row">
+    <input id="host" placeholder="app.example.com"/>
+    <input id="origin" placeholder="https://origin.example.com" style="min-width:220px"/>
+    <button type="button" id="btnAdd">Add domain</button>
+    <button type="button" id="btnRefresh">Refresh</button>
+  </div>
+  <p style="font-size:.8rem;color:#94a3b8">After add: set DNS TXT, then Verify. Unverified domains do not receive traffic or Auto TLS.</p>
+  <table><thead><tr><th>Host</th><th>Origin</th><th>Mode</th><th>Verified</th><th></th></tr></thead><tbody id="doms"></tbody></table>
+  <h3>Usage</h3>
+  <pre id="usage" style="font-size:.8rem"></pre>
+  <button type="button" id="btnLogout">Logout</button>
+</div>
+</main>
+<script>
+(function(){
+  const tokenKey = 'wsp_cp_token';
+  function token(){ return localStorage.getItem(tokenKey) || ''; }
+  function setAuth(t){
+    if(t) localStorage.setItem(tokenKey, t);
+    else localStorage.removeItem(tokenKey);
+    document.getElementById('auth').style.display = t ? 'none' : 'block';
+    document.getElementById('panel').style.display = t ? 'block' : 'none';
+  }
+  function esc(s){
+    return String(s||'').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+  }
+  async function api(path, opts){
+    opts = opts || {};
+    const headers = Object.assign({'Content-Type':'application/json'}, opts.headers||{});
+    const t = token();
+    if(t) headers['Authorization'] = 'Bearer ' + t;
+    const r = await fetch('/cp'+path, Object.assign({}, opts, {headers: headers}));
+    return r;
+  }
+  async function signup(){
+    const r = await api('/auth/signup',{method:'POST',body:JSON.stringify({email:email.value,password:password.value,org_name:org.value})});
+    const j = await r.json();
+    authMsg.textContent = r.ok ? 'Signed up' : ('Error '+r.status);
+    if(r.ok){ setAuth(j.token); who.textContent = j.email; loadDomains(); loadUsage(); }
+  }
+  async function login(){
+    const r = await api('/auth/login',{method:'POST',body:JSON.stringify({email:email.value,password:password.value})});
+    const j = await r.json();
+    authMsg.textContent = r.ok ? 'OK' : 'Error';
+    if(r.ok){ setAuth(j.token); who.textContent = j.email; loadDomains(); loadUsage(); }
+  }
+  async function logout(){ await api('/auth/logout',{method:'POST'}); setAuth(''); who.textContent=''; }
+  async function loadDomains(){
+    const r = await api('/domains'); const j = await r.json();
+    doms.innerHTML = (j.domains||[]).map(d =>
+      '<tr><td>'+esc(d.host)+'</td><td>'+esc(d.origin_url)+'</td><td>'+esc(d.mode)+
+      '</td><td>'+esc(String(d.verified))+'</td><td>'+
+      (d.verified?'':'<button type="button" data-verify="'+esc(d.host)+'">Verify</button> ')+
+      '<button type="button" data-del="'+esc(d.host)+'">Del</button></td></tr>'
+    ).join('');
+  }
+  async function addDomain(){
+    const r = await api('/domains',{method:'POST',body:JSON.stringify({host:host.value,origin_url:origin.value})});
+    const j = await r.json();
+    if(!r.ok) alert(JSON.stringify(j));
+    else if(j.dns) alert('Add TXT '+j.dns.txt_name+' = '+j.dns.txt_value);
+    loadDomains();
+  }
+  async function loadUsage(){
+    const r = await api('/usage');
+    usage.textContent = JSON.stringify(await r.json(), null, 2);
+  }
+  btnLogin.onclick = login;
+  btnSignup.onclick = signup;
+  btnLogout.onclick = logout;
+  btnAdd.onclick = addDomain;
+  btnRefresh.onclick = loadDomains;
+  doms.addEventListener('click', async (e)=>{
+    const t = e.target;
+    if(t.dataset && t.dataset.del){
+      await api('/domains/'+encodeURIComponent(t.dataset.del),{method:'DELETE'});
+      loadDomains();
+    }
+    if(t.dataset && t.dataset.verify){
+      const r = await api('/domains/'+encodeURIComponent(t.dataset.verify)+'/verify',{method:'POST',body:'{}'});
+      const j = await r.json();
+      alert(r.ok ? 'Verified' : JSON.stringify(j));
+      loadDomains();
+    }
+  });
+  if(token()){
+    setAuth(token());
+    loadDomains(); loadUsage();
+    api('/me').then(r=>r.json()).then(j=>{ if(j.email) who.textContent=j.email; else setAuth(''); });
+  }
+})();
+</script>
+</body>
+</html>

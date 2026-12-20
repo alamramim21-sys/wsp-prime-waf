@@ -1,0 +1,122 @@
+# Hardening round 2 — evasion techniques found by advanced payload testing
+rules:
+  - id: SQLI-ORDER-BY-PROBE
+    msg: "SQL Injection — ORDER BY column probing"
+    severity: MEDIUM
+    score: 5
+    phase: request_uri
+    targets: [uri, body]
+    pattern: "(?:'|\\d|\\))\\s*order\\s+by\\s+\\d+\\s*(?:--|#|/\\*|;)"
+    paranoia: 2
+    tags: [sqli, probe]
+
+  - id: SSRF-METADATA
+    msg: "SSRF — cloud metadata endpoint"
+    severity: CRITICAL
+    score: 10
+    phase: request_uri
+    targets: [uri, body, headers]
+    pattern: "(?:169\\.254\\.169\\.254|metadata\\.google\\.internal|100\\.100\\.100\\.200|fd00:ec2::254)"
+    paranoia: 1
+    tags: [ssrf, cloud]
+
+  - id: SSRF-OBFUSCATED-IP
+    msg: "SSRF — decimal/hex/octal IP or IPv6-mapped loopback"
+    severity: HIGH
+    score: 8
+    phase: request_uri
+    targets: [uri, body]
+    pattern: "(?:https?|ftp)://(?:\\d{8,10}(?:[:/]|$)|0x[0-9a-f]{8}\\b|0[0-7]{1,4}\\.\\d+\\.\\d+\\.\\d+|\\[::ffff:[0-9a-f.:]+\\]|\\[0*:0*:0*:0*:0*:0*:0*:0*1\\])"
+    paranoia: 1
+    tags: [ssrf]
+
+  - id: CRLF-INJECTION
+    msg: "CRLF / HTTP response splitting"
+    severity: HIGH
+    score: 8
+    phase: request_uri
+    targets: [uri, body, raw, rawdec, query]
+    pattern: "(?:[\\r\\n]|%0[da]|%250[da])\\s*(?:set-cookie|location|content-(?:length|type)|x-[\\w-]+|refresh)\\s*:"
+    paranoia: 1
+    tags: [crlf]
+
+  - id: RCE-GLOB-EVASION
+    msg: "Command injection — wildcard path evasion (/???/c?t)"
+    severity: HIGH
+    score: 8
+    phase: request_uri
+    targets: [query, body]
+    pattern: "(?:^|[\\s;|&=`(])/(?:[a-z]{0,3}\\?+[a-z?]*|\\?+)/[a-z?]*\\?[a-z?]*"
+    paranoia: 1
+    tags: [rce, evasion]
+
+  - id: RCE-NEWLINE-CMD
+    msg: "Command injection — newline followed by shell command"
+    severity: HIGH
+    score: 6
+    phase: request_uri
+    targets: [query]
+    pattern: "[\\r\\n]\\s*(?:id|whoami|uname|ifconfig|ipconfig|wget|curl|nc|ncat|powershell)\\b"
+    paranoia: 2
+    tags: [rce]
+
+  - id: DESER-JAVA
+    msg: "Insecure deserialization — Java serialized object"
+    severity: CRITICAL
+    score: 10
+    phase: request_uri
+    targets: [uri, body, headers]
+    pattern: "(?:rO0AB[XY]|aced0005|AAEAAAD/////)"
+    paranoia: 1
+    tags: [deserialization]
+
+  - id: DESER-PHP
+    msg: "Insecure deserialization — PHP serialized object"
+    severity: HIGH
+    score: 8
+    phase: request_uri
+    targets: [uri, body, headers]
+    pattern: "\\b[oOcC]:\\d{1,3}:\"[\\w\\\\]{1,80}\":\\d+:\\{"
+    paranoia: 1
+    tags: [deserialization]
+
+  - id: RCE-SPRING-STRUTS
+    msg: "RCE — Spring4Shell / OGNL class loader access"
+    severity: CRITICAL
+    score: 15
+    phase: request_uri
+    targets: [uri, body, headers]
+    pattern: "(?:class\\s*\\.\\s*(?:module\\s*\\.\\s*)?classLoader|#_memberAccess|%\\{[^}]*#|\\.getRuntime\\s*\\(\\))"
+    paranoia: 1
+    tags: [rce, spring, ognl]
+
+  - id: SSTI-ARITHMETIC-PROBE
+    msg: "Template injection probe ({{7*7}} / ${7*7} / #{7*7})"
+    severity: HIGH
+    score: 6
+    phase: request_uri
+    targets: [uri, body]
+    pattern: "(?:\\{\\{|\\$\\{|#\\{|<%=?)\\s*\\d+\\s*[*+\\-]\\s*\\d+\\s*(?:\\}\\}|\\}|%>)"
+    paranoia: 1
+    tags: [ssti]
+
+  # --- Round 3 additions (gaps left by round 2 corpus) ---
+  - id: SSTI-FREEMARKER-EXEC
+    msg: "SSTI — FreeMarker template execution primitive"
+    severity: CRITICAL
+    score: 10
+    phase: request_uri
+    targets: [uri, body]
+    pattern: '(?i)<#assign\b|freemarker\.template\.utility\.(?:Execute|ObjectConstructor)|\?\s*new\s*\(\s*\)'
+    paranoia: 1
+    tags: [ssti, freemarker]
+
+  - id: API-PROTO-POLLUTION-JSON-CONSTRUCTOR
+    msg: "Prototype pollution via JSON constructor.prototype"
+    severity: HIGH
+    score: 5
+    phase: request_uri
+    targets: [body, uri]
+    pattern: '(?i)"constructor"\s*:\s*\{\s*"prototype"\s*:'
+    paranoia: 1
+    tags: [api, prototype-pollution]

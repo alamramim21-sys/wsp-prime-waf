@@ -1,0 +1,9 @@
+# Per-app profile — override thresholds and rulesets per application
+name: default
+mode: enforce
+paranoia_level: 1
+anomaly_threshold: 10
+enabled_rulesets: [core, crs]
+challenge_enabled: true
+risk_challenge_threshold: 80
+risk_block_threshold: 85

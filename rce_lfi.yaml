@@ -1,0 +1,154 @@
+rules:
+  - id: RCE-JNDI
+    msg: "RCE — Log4Shell / JNDI"
+    severity: CRITICAL
+    score: 15
+    phase: request_uri
+    targets: [uri, body, headers]
+    pattern: '\$\{\s*(?:jndi|lower|upper)\s*:'
+    paranoia: 1
+    tags: [rce, log4j, critical]
+  - id: RCE-CMDI
+    msg: "OS command injection"
+    severity: HIGH
+    score: 5
+    phase: request_uri
+    targets: [uri, body]
+    pattern: '(?:;|\||`|\$\()\s*(?:cat|ls|id|whoami|wget|curl|bash|sh|nc|python|perl|ruby)\b'
+    paranoia: 1
+    tags: [rce, cmdi]
+  - id: RCE-WEBSHELL
+    msg: "Webshell function"
+    severity: CRITICAL
+    score: 12
+    phase: request_body
+    targets: [body, uri]
+    pattern: '\b(?:eval|assert|system|passthru|shell_exec|exec|popen|proc_open)\s*\('
+    paranoia: 1
+    tags: [rce]
+  - id: LFI-TRAVERSAL
+    msg: "Path traversal"
+    severity: HIGH
+    score: 5
+    phase: request_uri
+    targets: [path, uri]
+    pattern: '(?:\.\./|\.\.\\|%2e%2e%2f|%2e%2e/)'
+    paranoia: 1
+    tags: [lfi]
+  - id: LFI-ETC-PASSWD
+    msg: "LFI sensitive file"
+    severity: HIGH
+    score: 5
+    phase: request_uri
+    targets: [uri, body]
+    pattern: '(?:/etc/passwd|/etc/shadow|/proc/self|/windows/system32)'
+    paranoia: 1
+    tags: [lfi]
+  - id: LFI-PHP-WRAPPER
+    msg: "PHP stream wrapper"
+    severity: HIGH
+    score: 5
+    phase: request_uri
+    targets: [uri, body]
+    pattern: '(?:php|data|expect|input|phar|zip)://'
+    paranoia: 1
+    tags: [lfi]
+  - id: SSRF-INTERNAL
+    msg: "SSRF internal target"
+    severity: MEDIUM
+    score: 3
+    phase: request_uri
+    targets: [uri, body]
+    pattern: '(?:https?|ftp)://(?:127\.0\.0\.1|localhost|0\.0\.0\.0|\[::1\]|10\.\d+\.|192\.168\.|169\.254\.|172\.(?:1[6-9]|2\d|3[01])\.)'
+    paranoia: 2
+    tags: [ssrf]
+  - id: XXE-ENTITY
+    msg: "XXE entity"
+    severity: HIGH
+    score: 5
+    phase: request_body
+    targets: [body]
+    pattern: '<!\s*ENTITY\b'
+    paranoia: 1
+    tags: [xxe]
+
+  # --- Hardening patch: gaps found by offline attack corpus ---
+  - id: RCE-REVERSE-SHELL
+    msg: "RCE — reverse shell primitive"
+    severity: CRITICAL
+    score: 12
+    phase: request_uri
+    targets: [uri, body, headers]
+    pattern: '(?:/dev/(?:tcp|udp)/|\b(?:bash|sh|zsh)\s+-i\b|\b(?:nc|ncat|netcat)\b[^\n]{0,40}\s-[a-z]*e\b|\bsocat\b[^\n]{0,60}\bexec:|\bmkfifo\s+/tmp/)'
+    paranoia: 1
+    tags: [rce, reverse-shell, critical]
+
+  - id: RCE-SHELLSHOCK
+    msg: "RCE — Shellshock function definition"
+    severity: CRITICAL
+    score: 12
+    phase: request_headers
+    targets: [headers, ua, uri, body]
+    pattern: '\(\)\s*\{[^}]*\}\s*;'
+    paranoia: 1
+    tags: [rce, shellshock, critical]
+
+  - id: RCE-SSTI-EXPRESSION
+    msg: "Server-side template injection — arithmetic / dangerous object"
+    severity: HIGH
+    score: 5
+    phase: request_uri
+    targets: [uri, body]
+    pattern: '(?:\{\{[^}]{0,80}(?:\d+\s*[*+/%-]\s*\d+|\bconfig\b|\bself\b|__class__|__globals__|__builtins__|__import__|\brequest\b|\blipsum\b|\bcycler\b|\bjoiner\b|\bnamespace\b|\bos\.|\bsystem\b)[^}]{0,80}\}\}|\{%\s*(?:import|include|extends|set|for|if)\b|<%=?\s*[^%]{0,80}%>|#\{\s*\d+\s*[*+/-]\s*\d+\s*\})'
+    paranoia: 1
+    tags: [rce, ssti]
+
+  - id: RCE-JAVA-DESERIALIZATION
+    msg: "Insecure deserialization — Java serialized object marker"
+    severity: HIGH
+    score: 5
+    phase: request_body
+    targets: [uri, body, headers]
+    pattern: '(?:ro0ab[a-z0-9+/]{8,}|\baced0005\b|%ac%ed%00%05|java\.lang\.runtime|org\.apache\.commons\.collections|ysoserial)'
+    paranoia: 1
+    tags: [rce, deserialization]
+
+  - id: LFI-OVERLONG-UTF8-TRAVERSAL
+    msg: "Path traversal — overlong UTF-8 / invalid-encoding separator"
+    severity: HIGH
+    score: 5
+    phase: request_uri
+    targets: [path, uri, body]
+    pattern: '\.\.[^\x00-\x7f]'
+    paranoia: 1
+    tags: [lfi, evasion]
+
+  - id: LFI-VCS-METADATA
+    msg: "Sensitive VCS / dotfile probe"
+    severity: HIGH
+    score: 5
+    phase: request_uri
+    targets: [path, uri]
+    pattern: '(?:^|/)\.(?:git|svn|hg|bzr|aws|ssh|docker|npmrc|htpasswd|DS_Store)(?:/|$|\?)'
+    paranoia: 1
+    tags: [lfi, recon]
+
+  - id: LFI-CONFIG-BACKUP
+    msg: "Config / backup file probe"
+    severity: HIGH
+    score: 5
+    phase: request_uri
+    targets: [path, uri]
+    pattern: '(?:wp-config|config|configuration|settings|database|db|local|\.env|web\.config|credentials)[\w.\-]*\.(?:bak|old|orig|save|swp|swo|sql|zip|tar|gz|tgz|inc|php~|php\.bak|php\.save)\b'
+    paranoia: 1
+    tags: [lfi, recon]
+
+  - id: SSRF-DANGEROUS-SCHEME
+    msg: "SSRF — dangerous URL scheme"
+    severity: CRITICAL
+    score: 10
+    phase: request_uri
+    targets: [uri, body]
+    pattern: '\b(?:gopher|dict|ldaps?|tftp|jar|netdoc|sftp|ssh2?\.(?:exec|shell)|expect|phar|zip)://'
+    paranoia: 1
+    tags: [ssrf, critical]

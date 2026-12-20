@@ -1,0 +1,55 @@
+rules:
+  - id: PROTO-METHOD-TRACE
+    msg: "TRACE method blocked"
+    severity: HIGH
+    score: 5
+    phase: request_headers
+    targets: [method]
+    pattern: '^TRACE$'
+    paranoia: 1
+    tags: [protocol]
+  - id: PROTO-METHOD-TRACK
+    msg: "TRACK method blocked"
+    severity: HIGH
+    score: 5
+    phase: request_headers
+    targets: [method]
+    pattern: '^TRACK$'
+    paranoia: 1
+    tags: [protocol]
+
+  # --- Hardening patch ---
+  - id: PROTO-CRLF-INJECTION-IN-VALUE
+    msg: "HTTP response splitting / CRLF injection in parameter"
+    severity: HIGH
+    score: 5
+    phase: request_uri
+    targets: [uri, body]
+    pattern: '[\r\n]\s*(?:set-cookie|location|content-type|content-length|http/1\.[01]|x-[\w-]+)\s*:'
+    paranoia: 1
+    tags: [protocol, crlf]
+
+  - id: PROTO-CRLF-ENCODED-PATH
+    msg: "CRLF / response splitting via encoded path or query"
+    severity: HIGH
+    score: 8
+    phase: request_uri
+    targets: [uri, query, raw, rawdec]
+    pattern: '(?:%0[da]|%25(?:25)*0[da])+(?:\s|%20|%09)*(?:set-cookie|location|content-(?:type|length)|x-[\w-]+|http/1|refresh)|(?:%0[da]|%25(?:25)*0[da]|[\r\n]).{0,40}(?:set-cookie|location)'
+    paranoia: 1
+    tags: [protocol, crlf, path]
+
+  - id: PROTO-CRLF-IN-PATH-RAW
+    msg: "Raw or encoded newline in URL path (path-based CRLF)"
+    severity: HIGH
+    score: 8
+    phase: request_uri
+    # Match the normalized URI only. The generic `raw` target concatenates path,
+    # query and body with newline separators, which can create false path matches
+    # for ordinary multiline/text or binary upload bodies. Wire-level raw_path is
+    # inspected independently by check_structural().
+    targets: [uri]
+    pattern: '(?:^|/)[^?\s]*?(?:%0[da]|%25(?:25)*0[da]|[\r\n])'
+    paranoia: 1
+    tags: [protocol, crlf, path]
+

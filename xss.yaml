@@ -1,0 +1,139 @@
+rules:
+  - id: XSS-SCRIPT-TAG
+    msg: "XSS — script tag"
+    severity: HIGH
+    score: 6
+    phase: request_uri
+    targets: [uri, body, headers]
+    pattern: '<\s*script\b'
+    paranoia: 1
+    tags: [xss]
+
+  - id: XSS-EVENT-HANDLER
+    msg: "XSS — event handler"
+    severity: HIGH
+    score: 5
+    phase: request_uri
+    targets: [uri, body, headers]
+    pattern: '\bon(?:error|load|click|mouseover|focus|blur|submit|mouseenter|mouseleave|change|input|keydown|keyup|keypress|drag|drop|paste|animation|transition)\s*='
+    paranoia: 1
+    tags: [xss]
+
+  - id: XSS-JS-URI
+    msg: "XSS — javascript URI"
+    severity: HIGH
+    score: 6
+    phase: request_uri
+    targets: [uri, body, headers]
+    pattern: 'javascript\s*:\s*(?:[\w$.]+\s*[(\[`=]|void\b|//|/\*|[;''\"({\[!+~<`\-]|\\u|&#)'
+    paranoia: 1
+    tags: [xss]
+
+  - id: XSS-SVG-ONLOAD
+    msg: "XSS — SVG onload"
+    severity: HIGH
+    score: 5
+    phase: request_uri
+    targets: [uri, body, headers]
+    pattern: '<\s*svg\b[^>]*\bonload\s*='
+    paranoia: 2
+    tags: [xss]
+
+  - id: XSS-IFRAME
+    msg: "XSS — iframe injection"
+    severity: MEDIUM
+    score: 4
+    phase: request_uri
+    targets: [uri, body, headers]
+    pattern: '<\s*iframe\b'
+    paranoia: 2
+    tags: [xss]
+
+  - id: XSS-SVG-GENERIC
+    msg: "XSS — SVG element"
+    severity: HIGH
+    score: 5
+    phase: request_uri
+    targets: [uri, body, headers]
+    pattern: '<\s*svg\b'
+    paranoia: 2
+    tags: [xss]
+
+  - id: XSS-IMG-ONERROR
+    msg: "XSS — img onerror"
+    severity: HIGH
+    score: 5
+    phase: request_uri
+    targets: [uri, body, headers]
+    pattern: '<\s*img\b[^>]*\bonerror\s*='
+    paranoia: 1
+    tags: [xss]
+
+  - id: XSS-DATA-URI
+    msg: "XSS — data URI with script"
+    severity: HIGH
+    score: 5
+    phase: request_uri
+    targets: [uri, body, headers]
+    pattern: 'data\s*:\s*text\s*/\s*html'
+    paranoia: 2
+    tags: [xss]
+
+  - id: XSS-MATH-MUTATION
+    msg: "XSS — math/mutation style"
+    severity: HIGH
+    score: 5
+    phase: request_uri
+    targets: [uri, body, headers]
+    pattern: '<\s*(?:math|mtext|mglyph|annotation)\b'
+    paranoia: 2
+    tags: [xss]
+
+  - id: XSS-TEMPLATE-LITERAL
+    msg: "XSS — template / expression"
+    severity: MEDIUM
+    score: 3
+    phase: request_uri
+    targets: [uri, body]
+    pattern: '(?:\$\{|`[^`]*\$\{)'
+    paranoia: 3
+    tags: [xss]
+
+  - id: XSS-EVAL-FUNCTION
+    msg: "XSS — eval / Function constructor"
+    severity: HIGH
+    score: 5
+    phase: request_uri
+    targets: [uri, body, headers]
+    pattern: '\b(?:eval|Function|setTimeout|setInterval)\s*\('
+    paranoia: 2
+    tags: [xss]
+
+  - id: XSS-HTML-ENTITY-OBFUSC
+    msg: "XSS — HTML entity obfuscation of script/event"
+    severity: MEDIUM
+    score: 3
+    phase: request_uri
+    targets: [uri, body, headers]
+    pattern: '&#(?:x?[0-9a-fA-F]{2,4};?\s*){3,}'
+    paranoia: 3
+    tags: [xss, obfuscation]
+
+  # Hard header-only XSS (also matched via expression for priority)
+  - id: XSS-HEADER-JS-URI
+    msg: "XSS — javascript: in request header"
+    severity: CRITICAL
+    score: 10
+    phase: request_headers
+    expression: "header:referer contains javascript: or header:referrer contains javascript: or header:x-forwarded-for contains javascript: or header:x-forwarded-host contains javascript: or header:origin contains javascript:"
+    paranoia: 1
+    tags: [xss, header]
+
+  - id: XSS-HEADER-SCRIPT
+    msg: "XSS — script/event in request header"
+    severity: CRITICAL
+    score: 10
+    phase: request_headers
+    expression: "header:referer contains <script or header:referer contains onerror= or header:x-forwarded-for contains <script or header:cookie contains <script"
+    paranoia: 1
+    tags: [xss, header]
